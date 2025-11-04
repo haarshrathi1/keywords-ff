@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FleetFlow: Interactive Keyword Dashboard</title>
+    <!-- Chosen Palette: Warm Slate & Subtle Blue -->
+    <!-- Application Structure Plan: A dashboard-style SPA. The layout is structured for analytical workflow: 1. Global Filters (Sticky Top) for overall control. 2. High-Level KPIs (Stat Cards) that react to filters for an "at-a-glance" summary. 3. Visual Exploration (Chart Grid) where charts update dynamically and also act as filters (e.g., clicking a funnel slice). This allows for visual data segmentation. 4. Data Drill-Down (Collapsible Accordion) for viewing the filtered, detailed keyword data by cluster. This structure was chosen to move the user from a high-level overview to interactive exploration and finally to granular detail, which is a standard and effective UX pattern for data-heavy applications. -->
+    <!-- Visualization & Content Choices: 
+        - Report Info: Aggregate stats (Total Keywords, Volume, etc.). Goal: Inform. Method: HTML/Tailwind "Stat Cards" (Section 1). Interaction: Updated dynamically by JS on filter change. Justification: Provides immediate, high-level context.
+        - Report Info: Cluster performance. Goal: Compare. Method: Chart.js Horizontal Bar Chart (Top Clusters by Volume). Interaction: Updates with filters, tooltips on hover. Justification: Easy comparison of cluster importance.
+        - Report Info: Keyword distribution by Funnel/Page Type. Goal: Inform/Filter. Method: Chart.js Donut Charts. Interaction: `onClick` handler filters the entire dashboard by the clicked slice. Justification: Provides a visual, interactive way to segment the entire dataset.
+        - Report Info: Keyword Volume vs. Difficulty. Goal: Find Relationships/Opportunities. Method: Chart.js Scatter Plot. Interaction: Updates with filters, rich tooltip on hover. Justification: Quickly identifies high-volume, low-difficulty "quick win" keywords.
+        - Report Info: All keyword data, grouped by cluster. Goal: Organize/Drill-Down. Method: JS-powered collapsible accordion list with HTML tables inside. Interaction: Click to expand/collapse. List dynamically re-renders on filter change. Justification: Manages complexity by hiding details until requested, far more usable than a single giant table.
+    -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+      body {
+          font-family: 'Inter', sans-serif;
+      }
+      @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+
+      .chart-container {
+          position: relative;
+          width: 100%;
+          max-width: 900px;
+          margin-left: auto;
+          margin-right: auto;
+          height: 40vh;
+          max-height: 400px;
+      }
+
+      .chart-container-small {
+          position: relative;
+          width: 100%;
+          max-width: 400px;
+          margin-left: auto;
+          margin-right: auto;
+          height: 40vh;
+          max-height: 400px;
+      }
+
+      #filter-bar {
+          position: sticky;
+          top: 0;
+          z-index: 50;
+      }
+    </style>
+  </head>
+  <body class="bg-slate-50 text-slate-900">
+    <div class="max-w-7xl mx-auto p-4 md:p-8">
+      <!-- Header -->
+      <header class="mb-6">
+        <h1 class="text-4xl font-bold text-blue-800">FleetFlow</h1>
+        <p class="text-xl text-slate-600">
+          Interactive Keyword Strategy Dashboard
+        </p>
+      </header>
+
+      <!-- Filter Bar -->
+      <div
+        id="filter-bar"
+        class="bg-white/80 backdrop-blur-md rounded-lg shadow-md p-4 mb-6 border border-slate-200"
+      >
+        <p class="text-sm font-semibold text-slate-600 mb-3">
+          Explore the keyword data using the filters below.
+        </p>
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <!-- Search Filter -->
+          <div>
+            <label
+              for="search-filter"
+              class="block text-sm font-medium text-slate-700 mb-1"
+            >
+              🔍 Search
+            </label>
+            <input
+              type="text"
+              id="search-filter"
+              placeholder="Search keywords..."
+              class="w-full border-slate-300 rounded-md shadow-sm focus:border-blue-500 focus:ring-blue-500"
+            />
+          </div>
+          <!-- Funnel Filter -->
+          <div>
+            <label
+              for="funnel-filter"
+              class="block text-sm font-medium text-slate-700 mb-1"
+            >
+              🚦 Funnel Stage
+            </label>
+            <select
+              id="funnel-filter"
+              class="w-full border-slate-300 rounded-md shadow-sm focus:border-blue-500 focus:ring-blue-500"
+            >
+              <option value="all">All Funnel Stages</option>
+            </select>
+          </div>
+          <!-- Priority Filter -->
+          <div>
+            <label
+              for="priority-filter"
+              class="block text-sm font-medium text-slate-700 mb-1"
+            >
+              🔥 Priority
+            </label>
+            <select
+              id="priority-filter"
+              class="w-full border-slate-300 rounded-md shadow-sm focus:border-blue-500 focus:ring-blue-500"
+            >
+              <option value="all">All Priorities</option>
+            </select>
+          </div>
+          <!-- Page Type Filter -->
+          <div>
+            <label
+              for="page-type-filter"
+              class="block text-sm font-medium text-slate-700 mb-1"
+            >
+              📄 Page Type
+            </label>
+            <select
+              id="page-type-filter"
+              class="w-full border-slate-300 rounded-md shadow-sm focus:border-blue-500 focus:ring-blue-500"
+            >
+              <option value="all">All Page Types</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Section 1: KPIs -->
+      <section class="mb-8">
+        <h2 class="text-2xl font-semibold text-slate-800 mb-4">
+          At-a-Glance Summary
+        </h2>
+        <p class="text-slate-600 mb-4">
+          This summary reflects the data based on your currently selected
+          filters. By default, it shows totals for the entire dataset.
+        </p>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div
+            class="bg-white p-6 rounded-lg shadow-lg border border-slate-200"
+          >
+            <span class="text-4xl">👥</span>
+            <p class="text-sm font-medium text-slate-500 mt-2">
+              Total Keywords
+            </p>
+            <p id="kpi-total-keywords" class="text-3xl font-bold text-blue-700">
+              0
+            </p>
+          </div>
+          <div
+            class="bg-white p-6 rounded-lg shadow-lg border border-slate-200"
+          >
+            <span class="text-4xl">📈</span>
+            <p class="text-sm font-medium text-slate-500 mt-2">
+              Total Monthly Volume
+            </p>
+            <p id="kpi-total-volume" class="text-3xl font-bold text-blue-700">
+              0
+            </p>
+          </div>
+          <div
+            class="bg-white p-6 rounded-lg shadow-lg border border-slate-200"
+          >
+            <span class="text-4xl">🎯</span>
+            <p class="text-sm font-medium text-slate-500 mt-2">
+              Avg. SEO Difficulty
+            </p>
+            <p id="kpi-avg-difficulty" class="text-3xl font-bold text-blue-700">
+              0
+            </p>
+          </div>
+          <div
+            class="bg-white p-6 rounded-lg shadow-lg border border-slate-200"
+          >
+            <span class="text-4xl">💰</span>
+            <p class="text-sm font-medium text-slate-500 mt-2">Avg. CPC</p>
+            <p id="kpi-avg-cpc" class="text-3xl font-bold text-blue-700">
+              $0.00
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 2: Visual Dashboard -->
+      <section class="mb-8">
+        <h2 class="text-2xl font-semibold text-slate-800 mb-4">
+          Visual Exploration
+        </h2>
+        <p class="text-slate-600 mb-4">
+          Analyze relationships in your data. The "Funnel" and "Page Type"
+          charts are also interactive filters—click a slice to filter the entire
+          dashboard. The "Top Clusters" and "Opportunity" charts will update
+          based on your selections.
+        </p>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <!-- Chart 1 & 2: Donut Charts (Filters) -->
+          <div
+            class="bg-white p-6 rounded-lg shadow-lg border border-slate-200"
+          >
+            <h3 class="text-lg font-semibold text-center mb-4">
+              Keyword Distribution by Funnel Stage
+            </h3>
+            <div class="chart-container-small">
+              <canvas id="funnel-chart"></canvas>
+            </div>
+          </div>
+          <div
+            class="bg-white p-6 rounded-lg shadow-lg border border-slate-200"
+          >
+            <h3 class="text-lg font-semibold text-center mb-4">
+              Keyword Distribution by Page Type
+            </h3>
+            <div class="chart-container-small">
+              <canvas id="pagetype-chart"></canvas>
+            </div>
+          </div>
+          <!-- Chart 3: Top Clusters -->
+          <div
+            class="bg-white p-6 rounded-lg shadow-lg border border-slate-200 lg:col-span-2"
+          >
+            <h3 class="text-lg font-semibold text-center mb-4">
+              Top Clusters by Volume (Filtered)
+            </h3>
+            <div class="chart-container">
+              <canvas id="cluster-chart"></canvas>
+            </div>
+          </div>
+          <!-- Chart 4: Scatter Plot -->
+          <div
+            class="bg-white p-6 rounded-lg shadow-lg border border-slate-200 lg:col-span-2"
+          >
+            <h3 class="text-lg font-semibold text-center mb-4">
+              Keyword Opportunity (Volume vs. Difficulty)
+            </h3>
+            <div class="chart-container">
+              <canvas id="scatter-chart"></canvas>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 3: Data Explorer -->
+      <section>
+        <h2 class="text-2xl font-semibold text-slate-800 mb-4">
+          Data Explorer
+        </h2>
+        <p class="text-slate-600 mb-4">
+          Here is the detailed keyword data, grouped by cluster and filtered by
+          your selections. Click any cluster to expand and see the individual
+          keywords.
+        </p>
+        <div id="cluster-list" class="space-y-4">
+          <!-- Accordion items will be injected here by JS -->
+        </div>
+      </section>
+    </div>
+
+    <script>
+              // TSV Data from the file
+              const tsvData = `Cluster Name	Funnel	Priority	Keyword	Volume	CPC	Difficulty	Intent	Page Type
+      Core Product	Consideration/Decision	High	fleet management software	9900	139.20	72	Commercial/Navigational	Homepage
+      Core Product	Consideration/Decision	High	vehicle tracking system	9900	37.91	83	Transactional	Homepage
+      Core Product	Consideration/Decision	High	fleet management system	1300	129.55	79	Commercial	Homepage
+      Core Product	Consideration/Decision	High	vehicle fleet management software	320	136.91	58	Commercial/Transactional	Homepage
+      Core Product	Consideration/Decision	High	fleet management app	480	82.76	72	Commercial/Navigational	Product Page
+      Core Product	Consideration/Decision	High	fleet management solutions	1000	72.47	79	Commercial	Homepage
+      Core Product	Consideration/Decision	High	fleet management platform	390	56.79	75	Commercial	Homepage
+      Small Business Solutions	Consideration	High	fleet management software small business	390	91.78	30	Commercial/Transactional	Product Page
+      Small Business Solutions	Consideration	High	fleet management for small business	140	161.29	41	Commercial	Product Page
+      Small Business Solutions	Consideration	High	fleet maintenance software for small business	40	129.97	40	Transactional	Product Page
+      Electric/EV Fleet	Awareness/Consideration	Medium	electric vehicle fleet management software	210	15.53	39	Transactional/Commercial	Product Page
+      Electric/EV Fleet	Awareness/Consideration	Medium	ev fleet management software	170	0.00	34	Commercial/Transactional	Product Page
+      Electric/EV Fleet	Awareness/Consideration	Medium	fleet management for electric vehicles	0	0.00	4	null	Product Page
+      Comparison & Research	Consideration	High	top 10 fleet management software	140	66.45	39	Commercial/Transactional	Comparison Page
+      Comparison & Research	Consideration	High	fleet management software comparison	70	0.00	45	Commercial/Informational	Comparison Page
+      Comparison & Research	Consideration	High	fleet management software reviews	90	48.59	43	Commercial/Transactional	Comparison Page
+      Comparison & Research	Consideration	High	best fleet management software	590	115.89	53	null	Comparison Page
+      Comparison & Research	Consideration	High	fleet management software examples	40	12.70	31	Commercial/Informational	Blog/Article
+      Pricing & Cost	Decision	High	fleet management software cost	110	62.96	33	Commercial/Transactional	Pricing Page
+      Pricing & Cost	Decision	High	fleet management software pricing	110	94.48	30	Commercial/Transactional	Pricing Page
+      Pricing & Cost	Decision	High	vehicle tracking system cost	110	497.93	53	Transactional/Commercial	Pricing Page
+      Pricing & Cost	Decision	High	fleet management system cost	10	0.00	8	null	Pricing Page
+      Features & Capabilities	Consideration	Medium	fleet management software features	90	23.38	36	Commercial/Transactional	Feature Page
+      Features & Capabilities	Consideration	Medium	vehicle tracking system for fleet management	390	133.74	60	Commercial	Feature Page
+      Features & Capabilities	Consideration	Medium	fleet management system gps	880	115.89	60	Transactional/Commercial	Feature Page
+      Features & Capabilities	Consideration	Medium	fleet management telematics	720	42.68	33	Commercial/Navigational	Feature Page
+      Features & Capabilities	Consideration	Medium	fleet management fuel monitoring	50	0.00	37	Commercial/Transactional	Feature Page
+      Features & Capabilities	Consideration	Medium	fleet management dashboard	210	32.74	24	Commercial/Navigational	Feature Page
+      Industry-Specific	Awareness/Consideration	Medium	fleet management for trucks	720	129.70	79	Commercial/Navigational	Industry Page
+      Industry-Specific	Awareness/Consideration	Medium	fleet management for construction	110	30.69	11	Commercial/Navigational	Industry Page
+      Industry-Specific	Awareness/Consideration	Medium	heavy equipment fleet management software	140	65.45	28	Transactional	Industry Page
+      Industry-Specific	Awareness/Consideration	Medium	bus fleet management software	70	160.71	31	Commercial	Industry Page
+      Industry-Specific	Awareness/Consideration	Medium	marine fleet management software	50	20.21	32	Transactional/Commercial	Industry Page
+      Industry-Specific	Awareness/Consideration	Medium	fleet management system mining	70	25.31	30	Commercial	Industry Page
+      Educational/Informational	Awareness	Medium	what is fleet management software	90	7.95	51	Commercial/Informational	Blog/Article
+      Educational/Informational	Awareness	Medium	what is fleet management	1300	12.69	59	Informational	Blog/Article
+      Educational/Informational	Awareness	Medium	what is vehicle tracking system	90	5.16	41	Commercial/Informational	Blog/Article
+      Educational/Informational	Awareness	Medium	fleet management meaning	480	11.37	53	Informational	Glossary/FAQ
+      Educational/Informational	Awareness	Medium	fleet management process	90	4.77	52	Informational	Blog/Article
+      Benefits & Value Props	Awareness	High	benefits of fleet management system	170	0.00	37	Informational	Blog/Article
+      Benefits & Value Props	Awareness	High	fleet management system benefits	170	0.00	37	Commercial/Informational	Blog/Article
+      Benefits & Value Props	Awareness	High	benefits of vehicle tracking system	90	25.23	40	Informational	Blog/Article
+      Benefits & Value Props	Awareness	High	importance of fleet maintenance	30	0.00	35	Commercial/Informational	Blog/Article
+      Free & Open Source	Consideration	Low	fleet management free software	480	25.77	42	null	Comparison Page
+      Free & Open Source	Consideration	Low	fleet management open source	320	23.62	41	Commercial/Navigational	Comparison Page
+      Free & Open Source	Consideration	Low	fleet management system open source	320	23.62	37	Commercial/Transactional	Comparison Page
+      Free & Open Source	Consideration	Low	free fleet management software open source	20	17.06	18	null	Comparison Page
+      Free & Open Source	Consideration	Low	online fleet management software	110	0.00	64	Commercial/Navigational	Product Page
+      Geographic-Specific	Consideration	Medium	fleet management software in india	110	90.99	26	Transactional/Commercial	Location Page
+      Geographic-Specific	Consideration	Medium	fleet management companies in usa	30	9.24	60	Commercial/Navigational	Location Page
+      Geographic-Specific	Consideration	Medium	fleet management software usa	10	48.05	20	null	Location Page
+      Geographic-Specific	Consideration	Medium	best fleet management software uk	10	0.00	5	null	Location Page
+      Geographic-Specific	Consideration	Medium	fleet management system australia	50	44.00	35	Transactional	Location Page
+      Technical & Implementation	Decision	Low	fleet management software rfp	50	18.20	13	Transactional/Commercial	Resource Hub
+      Technical & Implementation	Decision	Low	fleet management system requirements	30	0.00	27	Commercial/Informational	Blog/Article
+      Technical & Implementation	Decision	Low	fleet management system open source php	10	0.00	5	null	Blog/Article
+      Technical & Implementation	Decision	Low	fleet management system github	20	0.00	6	null	Blog/Article
+      Maintenance Focus	Awareness	Medium	fleet maintenance management	480	51.67	54	Informational	Blog/Article
+      Maintenance Focus	Awareness	Medium	fleet maintenance software for trucking	90	74.77	41	null	Industry Page
+      Maintenance Focus	Awareness	Medium	fleet maintenance companies	390	26.58	71	Commercial/Navigational	Comparison Page
+      Dashboard & Tools	Consideration	Low	fleet management tools	260	105.99	57	Commercial	Feature Page
+      Dashboard & Tools	Consideration	Low	fleet management excel template	90	23.36	21	Transactional/Commercial	Resource Hub
+      Dashboard & Tools	Consideration	Low	fleet management kpi dashboard	20	12.67	14	null	Resource Hub
+      Training & Best Practices	Awareness	Low	fleet management best practices	90	20.59	35	Informational/Commercial	Blog/Article
+      Training & Best Practices	Awareness	Low	fleet management training	110	12.70	32	Commercial/Navigational	Blog/Article
+      Training & Best Practices	Awareness	Low	fleet management course	140	5.78	32	Commercial/Navigational	Blog/Article
+      Training & Best Practices	Awareness	Low	fleet management kpis	110	8.15	31	Commercial	Blog/Article`;
+
+              window.addEventListener('DOMContentLoaded', () => {
+                  let allKeywords = [];
+                  let chartInstances = {};
+                  let filters = { search: '', funnel: 'all', priority: 'all', pageType: 'all' };
+                  let expandedClusters = new Set();
+
+                  const funnelColors = {
+                      'Awareness': 'rgba(59, 130, 246, 0.7)',
+                      'Consideration': 'rgba(139, 92, 246, 0.7)',
+                      'Decision': 'rgba(16, 185, 129, 0.7)',
+                      'Other': 'rgba(107, 114, 128, 0.7)'
+                  };
+
+                  const pageTypeColors = [
+                      'rgba(239, 68, 68, 0.7)', 'rgba(249, 115, 22, 0.7)', 'rgba(234, 179, 8, 0.7)',
+                      'rgba(132, 204, 22, 0.7)', 'rgba(34, 197, 94, 0.7)', 'rgba(16, 185, 129, 0.7)',
+                      'rgba(20, 184, 166, 0.7)', 'rgba(6, 182, 212, 0.7)', 'rgba(59, 130, 246, 0.7)',
+                      'rgba(99, 102, 241, 0.7)', 'rgba(139, 92, 246, 0.7)', 'rgba(168, 85, 247, 0.7)'
+                  ];
+
+                  const priorityColors = {
+                      'High': 'bg-red-100 text-red-800',
+                      'Medium': 'bg-yellow-100 text-yellow-800',
+                      'Low': 'bg-blue-100 text-blue-800',
+                  };
+
+                  const difficultyColors = (diff) => {
+                      if (diff >= 70) return 'bg-red-200 text-red-900';
+                      if (diff >= 50) return 'bg-yellow-200 text-yellow-900';
+                      return 'bg-green-200 text-green-900';
+                  };
+
+                  const dom = {
+                      filterSearch: document.getElementById('search-filter'),
+                      filterFunnel: document.getElementById('funnel-filter'),
+                      filterPriority: document.getElementById('priority-filter'),
+                      filterPageType: document.getElementById('page-type-filter'),
+                      kpiKeywords: document.getElementById('kpi-total-keywords'),
+                      kpiVolume: document.getElementById('kpi-total-volume'),
+                      kpiDifficulty: document.getElementById('kpi-avg-difficulty'),
+                      kpiCpc: document.getElementById('kpi-avg-cpc'),
+                      clusterList: document.getElementById('cluster-list'),
+                      ctxFunnel: document.getElementById('funnel-chart')?.getContext('2d'),
+                      ctxPageType: document.getElementById('pagetype-chart')?.getContext('2d'),
+                      ctxCluster: document.getElementById('cluster-chart')?.getContext('2d'),
+                      ctxScatter: document.getElementById('scatter-chart')?.getContext('2d')
+                  };
+
+                  function parseTSV(data) {
+                      const lines = data.trim().split('\n');
+                      const headers = lines[0].split('\t').map(h => h.trim());
+                      return lines.slice(1).map(line => {
+                          const values = line.split('\t');
+                          let obj = {};
+                          headers.forEach((header, index) => {
+                              obj[header] = values[index] ? values[index].trim() : '';
+                          });
+                          obj['Volume'] = parseInt(obj['Volume']) || 0;
+                          obj['CPC'] = parseFloat(obj['CPC']) || 0;
+                          obj['Difficulty'] = parseInt(obj['Difficulty']) || 0;
+                          return obj;
+                      });
+                  }
+
+                  function populateFilters() {
+                      const funnels = new Set(allKeywords.map(k => k.Funnel.split('/')[0]).filter(Boolean));
+                      const priorities = new Set(allKeywords.map(k => k.Priority).filter(Boolean));
+                      const pageTypes = new Set(allKeywords.map(k => k['Page Type']).filter(Boolean));
+
+                      funnels.forEach(f => dom.filterFunnel.add(new Option(f, f)));
+                      priorities.forEach(p => dom.filterPriority.add(new Option(p, p)));
+                      pageTypes.forEach(pt => dom.filterPageType.add(new Option(pt, pt)));
+                  }
+
+                  function setupFilters() {
+                      dom.filterSearch.addEventListener('input', (e) => {
+                          filters.search = e.target.value.toLowerCase();
+                          updateDashboard();
+                      });
+                      dom.filterFunnel.addEventListener('change', (e) => {
+                          filters.funnel = e.target.value;
+                          updateDashboard();
+                      });
+                      dom.filterPriority.addEventListener('change', (e) => {
+                          filters.priority = e.target.value;
+                          updateDashboard();
+                      });
+                      dom.filterPageType.addEventListener('change', (e) => {
+                          filters.pageType = e.target.value;
+                          updateDashboard();
+                      });
+                      dom.clusterList.addEventListener('click', (e) => {
+                          const header = e.target.closest('.cluster-header');
+                          if (header) {
+                              const clusterName = header.dataset.cluster;
+                              if (expandedClusters.has(clusterName)) {
+                                  expandedClusters.delete(clusterName);
+                              } else {
+                                  expandedClusters.add(clusterName);
+                              }
+                              const content = header.nextElementSibling;
+                              const icon = header.querySelector('.toggle-icon');
+                              if (content) content.classList.toggle('hidden');
+                              if (icon) icon.textContent = expandedClusters.has(clusterName) ? '▼' : '►';
+                          }
+                      });
+                  }
+
+                  function setupCharts() {
+                      if (chartInstances.funnel) chartInstances.funnel.destroy();
+                      const funnelData = allKeywords.reduce((acc, k) => {
+                          const funnel = k.Funnel.split('/')[0] || 'Other';
+                          acc[funnel] = (acc[funnel] || 0) + 1;
+                          return acc;
+                      }, {});
+                      chartInstances.funnel = new Chart(dom.ctxFunnel, {
+                          type: 'doughnut',
+                          data: {
+                              labels: Object.keys(funnelData),
+                              datasets: [{
+                                  data: Object.values(funnelData),
+                                  backgroundColor: Object.keys(funnelData).map(f => funnelColors[f] || funnelColors['Other'])
+                              }]
+                          },
+                          options: {
+                              responsive: true, maintainAspectRatio: false,
+                              plugins: { legend: { position: 'bottom' } },
+                              onClick: (e, elements) => {
+                                  if (elements[0]) {
+                                      const label = chartInstances.funnel.data.labels[elements[0].index];
+                                      filters.funnel = label === 'Other' ? '' : label;
+                                      dom.filterFunnel.value = filters.funnel === '' ? 'all' : filters.funnel;
+                                      updateDashboard();
+                                  }
+                              }
+                          }
+                      });
+
+                      if (chartInstances.pageType) chartInstances.pageType.destroy();
+                      const pageTypeData = allKeywords.reduce((acc, k) => {
+                          const pt = k['Page Type'] || 'Other';
+                          acc[pt] = (acc[pt] || 0) + 1;
+                          return acc;
+                      }, {});
+                      chartInstances.pageType = new Chart(dom.ctxPageType, {
+                          type: 'doughnut',
+                          data: {
+                              labels: Object.keys(pageTypeData),
+                              datasets: [{
+                                  data: Object.values(pageTypeData),
+                                  backgroundColor: Object.keys(pageTypeData).map((_, i) => pageTypeColors[i % pageTypeColors.length])
+                              }]
+                          },
+                          options: {
+                              responsive: true, maintainAspectRatio: false,
+                              plugins: { legend: { display: false } },
+                              onClick: (e, elements) => {
+                                  if (elements[0]) {
+                                      const label = chartInstances.pageType.data.labels[elements[0].index];
+                                      filters.pageType = label === 'Other' ? '' : label;
+                                      dom.filterPageType.value = filters.pageType === '' ? 'all' : filters.pageType;
+                                      updateDashboard();
+                                  }
+                              }
+                          }
+                      });
+
+                      if (chartInstances.cluster) chartInstances.cluster.destroy();
+                      chartInstances.cluster = new Chart(dom.ctxCluster, {
+                          type: 'bar',
+                          data: { labels: [], datasets: [{ label: 'Total Volume', data: [], backgroundColor: 'rgba(59, 130, 246, 0.7)' }] },
+                          options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+                      });
+
+                      if (chartInstances.scatter) chartInstances.scatter.destroy();
+                      chartInstances.scatter = new Chart(dom.ctxScatter, {
+                          type: 'scatter',
+                          data: { datasets: [{ label: 'Keywords', data: [], backgroundColor: 'rgba(16, 185, 129, 0.7)' }] },
+                          options: {
+                              responsive: true, maintainAspectRatio: false,
+                              plugins: {
+                                  legend: { display: false },
+                                  tooltip: {
+                                      callbacks: {
+                                          label: (context) => {
+                                              const d = context.raw;
+                                              return `${d.label}: Vol: ${d.x}, Diff: ${d.y}`;
+                                          }
+                                      }
+                                  }
+                              },
+                              scales: {
+                                  x: { title: { display: true, text: 'Search Volume' }, type: 'logarithmic' },
+                                  y: { title: { display: true, text: 'SEO Difficulty' } }
+                              }
+                          }
+                      });
+                  }
+
+                  function updateDashboard() {
+                      let filteredKeywords = allKeywords.filter(k => {
+                          const searchMatch = filters.search === '' || k.Keyword.toLowerCase().includes(filters.search) || k['Cluster Name'].toLowerCase().includes(filters.search);
+                          const funnelMatch = filters.funnel === 'all' || k.Funnel.toLowerCase().includes(filters.funnel.toLowerCase());
+                          const priorityMatch = filters.priority === 'all' || k.Priority === filters.priority;
+                          const pageTypeMatch = filters.pageType === 'all' || k['Page Type'] === filters.pageType;
+                          return searchMatch && funnelMatch && priorityMatch && pageTypeMatch;
+                      });
+
+                      updateKPIs(filteredKeywords);
+                      updateCharts(filteredKeywords);
+                      renderClusterList(filteredKeywords);
+                  }
+
+                  function updateKPIs(data) {
+                      const totalVolume = data.reduce((sum, k) => sum + k.Volume, 0);
+                      const totalCpc = data.reduce((sum, k) => sum + k.CPC, 0);
+                      const totalDifficulty = data.reduce((sum, k) => sum + k.Difficulty, 0);
+
+                      dom.kpiKeywords.textContent = data.length.toLocaleString();
+                      dom.kpiVolume.textContent = totalVolume.toLocaleString();
+                      dom.kpiDifficulty.textContent = data.length > 0 ? (totalDifficulty / data.length).toFixed(1) : '0';
+                      dom.kpiCpc.textContent = data.length > 0 ? `$${(totalCpc / data.length).toFixed(2)}` : '$0.00';
+                  }
+
+                  function updateCharts(data) {
+                      const clusterData = data.reduce((acc, k) => {
+                          acc[k['Cluster Name']] = (acc[k['Cluster Name']] || 0) + k.Volume;
+                          return acc;
+                      }, {});
+                      const sortedClusters = Object.entries(clusterData).sort((a, b) => b[1] - a[1]).slice(0, 10);
+                      chartInstances.cluster.data.labels = sortedClusters.map(c => c[0]);
+                      chartInstances.cluster.data.datasets[0].data = sortedClusters.map(c => c[1]);
+                      chartInstances.cluster.update();
+
+                      const scatterData = data.map(k => ({
+                          x: k.Volume > 0 ? k.Volume : 1,
+                          y: k.Difficulty,
+                          label: k.Keyword
+                      }));
+                      chartInstances.scatter.data.datasets[0].data = scatterData;
+                      chartInstances.scatter.update();
+                  }
+
+                  function renderClusterList(data) {
+                      const groupedByCluster = data.reduce((acc, k) => {
+                          if (!acc[k['Cluster Name']]) {
+                              acc[k['Cluster Name']] = {
+                                  keywords: [],
+                                  totalVolume: 0,
+                                  avgDifficulty: 0,
+                                  funnel: k.Funnel,
+                                  priority: k.Priority
+                              };
+                          }
+                          acc[k['Cluster Name']].keywords.push(k);
+                          acc[k['Cluster Name']].totalVolume += k.Volume;
+                          return acc;
+                      }, {});
+
+                      dom.clusterList.innerHTML = '';
+                      if (Object.keys(groupedByCluster).length === 0) {
+                          dom.clusterList.innerHTML = '<div class="bg-white p-6 rounded-lg shadow-md text-center text-slate-500">No keywords found matching your filters.</div>';
+                          return;
+                      }
+
+                      for (const clusterName in groupedByCluster) {
+                          const cluster = groupedByCluster[clusterName];
+                          const avgDiff = cluster.keywords.length > 0
+                              ? (cluster.keywords.reduce((sum, k) => sum + k.Difficulty, 0) / cluster.keywords.length).toFixed(1)
+                              : 0;
+                          const isExpanded = expandedClusters.has(clusterName);
+
+                          const tableRows = cluster.keywords.map(k => `
+                              <tr class="border-b border-slate-100 hover:bg-slate-50">
+                                  <td class="p-3 text-sm text-slate-800 font-medium">${k.Keyword}</td>
+                                  <td class="p-3 text-sm text-slate-600 text-center">${k.Volume.toLocaleString()}</td>
+                                  <td class="p-3 text-sm text-slate-600 text-center">$${k.CPC.toFixed(2)}</td>
+                                  <td class="p-3 text-sm text-center">
+                                      <span class="px-2 py-0.5 rounded-full text-xs font-semibold ${difficultyColors(k.Difficulty)}">
+                                          ${k.Difficulty}
+                                      </span>
+                                  </td>
+                                  <td class="p-3 text-sm text-slate-600">${k.Intent}</td>
+                                  <td class="p-3 text-sm text-slate-600">${k['Page Type']}</td>
+                              </tr>
+                          `).join('');
+
+                          const clusterHtml = `
+                              <div class="bg-white rounded-lg shadow-lg border border-slate-200 overflow-hidden">
+                                  <div class="cluster-header p-4 cursor-pointer hover:bg-slate-50 flex justify-between items-center" data-cluster="${clusterName}">
+                                      <div class="flex items-center space-x-3">
+                                          <span class="toggle-icon text-blue-600 text-lg">${isExpanded ? '▼' : '►'}</span>
+                                          <div>
+                                              <h3 class="text-xl font-semibold text-blue-800">${clusterName}</h3>
+                                              <div class="flex items-center space-x-4 text-sm text-slate-600 mt-1">
+                                                  <span>${cluster.keywords.length} Keywords</span>
+                                                  <span class="font-medium">Total Vol: ${cluster.totalVolume.toLocaleString()}</span>
+                                                  <span>Avg. Diff: ${avgDiff}</span>
+                                              </div>
+                                          </div>
+                                      </div>
+                                      <span class="px-3 py-1 text-xs font-semibold rounded-full ${priorityColors[cluster.priority] || 'bg-gray-100 text-gray-800'}">
+                                          ${cluster.priority} Priority
+                                      </span>
+                                  </div>
+                                  <div class="cluster-content ${isExpanded ? '' : 'hidden'}">
+                                      <div class="overflow-x-auto">
+                                          <table class="w-full">
+                                              <thead class="bg-slate-50 border-t border-b border-slate-200">
+                                                  <tr>
+                                                      <th class="p-3 text-xs font-semibold text-slate-600 uppercase tracking-wider text-left">Keyword</th>
+                                                      <th class="p-3 text-xs font-semibold text-slate-600 uppercase tracking-wider text-center">📈 Vol</th>
+                                                      <th class="p-3 text-xs font-semibold text-slate-600 uppercase tracking-wider text-center">💰 CPC</th>
+                                                      <th class="p-3 text-xs font-semibold text-slate-600 uppercase tracking-wider text-center">🎯 Diff</th>
+                                                      <th class="p-3 text-xs font-semibold text-slate-600 uppercase tracking-wider text-left">Intent</th>
+                                                      <th class="p-3 text-xs font-semibold text-slate-600 uppercase tracking-wider text-left">Page Type</th>
+                                                  </tr>
+                                              </thead>
+                                              <tbody>
+                                                  ${tableRows}
+                                              </tbody>
+                                          </table>
+                                      </div>
+                                  </div>
+                              </div>
+                          `;
+                          dom.clusterList.innerHTML += clusterHtml;
+                      }
+                  }
+
+                  function init() {
+                      allKeywords = parseTSV(tsvData);
+                      populateFilters();
+                      setupFilters();
+                      setupCharts();
+                      updateDashboard();
+                  }
+
+                  init();
+              });
+    </script>
+  </body>
+</html>
